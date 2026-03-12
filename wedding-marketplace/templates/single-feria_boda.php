@@ -70,7 +70,7 @@ while (have_posts()) :
                 <?php endif; ?>
                 <?php if ($url_registro) : ?>
                     <div class="wm-feria__cta">
-                        <a class="wm-feria__button" href="<?php echo esc_url($url_registro); ?>" target="_blank" rel="noopener">
+                        <a class="wm-feria__button" href="<?php echo esc_url($url_registro); ?>" target="_blank" rel="noopener" data-wm-feria-click="1" data-post-id="<?php echo (int) $post_id; ?>" data-click-type="registro">
                             <?php echo esc_html__('Registrarme', 'wedding-marketplace'); ?>
                         </a>
                     </div>

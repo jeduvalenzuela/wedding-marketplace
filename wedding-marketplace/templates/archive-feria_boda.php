@@ -35,13 +35,13 @@ get_header();
                 $ciudad_label = (!is_wp_error($ciudad_terms) && !empty($ciudad_terms)) ? $ciudad_terms[0]->name : '';
                 ?>
                 <article class="wm-feria-card">
-                    <a class="wm-feria-card__image" href="<?php the_permalink(); ?>">
+                    <a class="wm-feria-card__image" href="<?php the_permalink(); ?>" data-wm-feria-click="1" data-post-id="<?php echo (int) $post_id; ?>" data-click-type="post">
                         <?php if (has_post_thumbnail()) : ?>
                             <?php the_post_thumbnail('medium'); ?>
                         <?php endif; ?>
                     </a>
                     <div class="wm-feria-card__content">
-                        <h2 class="wm-feria-card__title"><a href="<?php the_permalink(); ?>"><?php the_title(); ?></a></h2>
+                        <h2 class="wm-feria-card__title"><a href="<?php the_permalink(); ?>" data-wm-feria-click="1" data-post-id="<?php echo (int) $post_id; ?>" data-click-type="post"><?php the_title(); ?></a></h2>
                         <?php if ($fecha_inicio) : ?>
                             <div class="wm-feria-card__date">
                                 <?php echo esc_html($fecha_inicio); ?>
@@ -53,7 +53,7 @@ get_header();
                         <?php if ($ciudad_label) : ?>
                             <div class="wm-feria-card__city"><?php echo esc_html($ciudad_label); ?></div>
                         <?php endif; ?>
-                        <a class="wm-feria-card__cta" href="<?php the_permalink(); ?>">
+                        <a class="wm-feria-card__cta" href="<?php the_permalink(); ?>" data-wm-feria-click="1" data-post-id="<?php echo (int) $post_id; ?>" data-click-type="post">
                             <?php echo esc_html__('Ver feria', 'wedding-marketplace'); ?>
                         </a>
                     </div>

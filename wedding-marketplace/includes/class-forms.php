@@ -1,10 +1,41 @@
-<?php
+        <?php
 
 if (!defined('ABSPATH')) {
     exit;
 }
 
 class Wedding_Marketplace_Forms {
+        /**
+         * AJAX: Eliminar proveedor (usuario y post) solo si el organizador es el dueño
+         */
+        public static function ajax_delete_proveedor_by_organizador() {
+            if (!current_user_can('organizador_feria')) {
+                wp_send_json_error(__('No tienes permisos.', 'wedding-marketplace'));
+            }
+            $proveedor_id = isset($_POST['proveedor_id']) ? (int) $_POST['proveedor_id'] : 0;
+            if (!$proveedor_id) {
+                wp_send_json_error(__('ID inválido.', 'wedding-marketplace'));
+            }
+            $organizador_id = get_current_user_id();
+            $asignado = (int) get_user_meta($proveedor_id, 'wm_organizador_id', true);
+            if ($asignado !== $organizador_id) {
+                wp_send_json_error(__('No autorizado.', 'wedding-marketplace'));
+            }
+            // Buscar el post proveedor asociado (post_author = proveedor_id, post_type = proveedor)
+            $proveedor_post = get_posts(array(
+                'post_type' => 'proveedor',
+                'author' => $proveedor_id,
+                'posts_per_page' => 1,
+                'fields' => 'ids',
+            ));
+            if ($proveedor_post && !empty($proveedor_post[0])) {
+                wp_delete_post($proveedor_post[0], true);
+            }
+            // Eliminar usuario proveedor
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+            wp_delete_user($proveedor_id);
+            wp_send_json_success();
+        }
     public static function init() {
         add_action('admin_post_wm_contact_proveedor', array(__CLASS__, 'handle_contact_form'));
         add_action('admin_post_nopriv_wm_contact_proveedor', array(__CLASS__, 'handle_contact_form'));
@@ -13,9 +44,16 @@ class Wedding_Marketplace_Forms {
         add_action('admin_post_wm_reply_lead', array(__CLASS__, 'handle_reply_lead'));
         add_action('admin_post_wm_register_usuario', array(__CLASS__, 'handle_register_usuario'));
         add_action('admin_post_nopriv_wm_register_usuario', array(__CLASS__, 'handle_register_usuario'));
+        add_action('admin_post_wm_register_proveedor', array(__CLASS__, 'handle_register_proveedor'));
+        add_action('admin_post_nopriv_wm_register_proveedor', array(__CLASS__, 'handle_register_proveedor'));
         add_action('admin_post_wm_update_usuario', array(__CLASS__, 'handle_update_usuario'));
         add_action('wp_ajax_wm_update_lead_status_ajax', array(__CLASS__, 'handle_update_lead_status_ajax'));
         add_action('wp_ajax_wm_reply_lead_ajax', array(__CLASS__, 'handle_reply_lead_ajax'));
+        
+        add_action('wp_ajax_wm_regenerar_pass_proveedor', array('Wedding_Marketplace_Forms', 'ajax_regenerar_pass_proveedor'));
+        add_action('wp_ajax_wm_enviar_acceso_proveedor', array('Wedding_Marketplace_Forms', 'ajax_enviar_acceso_proveedor'));
+        add_action('wp_ajax_wm_add_proveedor_by_organizador', array('Wedding_Marketplace_Forms', 'ajax_add_proveedor_by_organizador'));
+        add_action('wp_ajax_wm_delete_proveedor_by_organizador', array('Wedding_Marketplace_Forms', 'ajax_delete_proveedor_by_organizador'));
     }
 
     public static function handle_contact_form() {
@@ -491,6 +529,110 @@ class Wedding_Marketplace_Forms {
         exit;
     }
 
+    public static function handle_register_proveedor() {
+        if (!isset($_POST['wm_register_nonce']) || !wp_verify_nonce($_POST['wm_register_nonce'], 'wm_register_proveedor')) {
+            wp_safe_redirect(home_url('/registro-empresas/?register=error'));
+            exit;
+        }
+
+        $account_type = isset($_POST['account_type']) ? sanitize_key(wp_unslash($_POST['account_type'])) : 'proveedor';
+        if (!in_array($account_type, array('proveedor', 'organizador_feria'), true)) {
+            $account_type = 'proveedor';
+        }
+
+        $dashboard_url = ('organizador_feria' === $account_type) ? home_url('/admin-dash-feria/') : home_url('/admin-dash/');
+
+        if (is_user_logged_in()) {
+            if (current_user_can('proveedor') || current_user_can('organizador_feria')) {
+                if (current_user_can('organizador_feria')) {
+                    wp_safe_redirect(home_url('/admin-dash-feria/'));
+                    exit;
+                }
+
+                wp_safe_redirect(home_url('/admin-dash/'));
+                exit;
+            }
+
+            wp_safe_redirect(home_url('/login-empresas/?register=error'));
+            exit;
+        }
+
+        $business_name = isset($_POST['business_name']) ? sanitize_text_field(wp_unslash($_POST['business_name'])) : '';
+        $contact_name = isset($_POST['contact_name']) ? sanitize_text_field(wp_unslash($_POST['contact_name'])) : '';
+        $email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+        $password = isset($_POST['password']) ? (string) wp_unslash($_POST['password']) : '';
+        $phone = isset($_POST['phone']) ? sanitize_text_field(wp_unslash($_POST['phone'])) : '';
+        $city = isset($_POST['city']) ? sanitize_text_field(wp_unslash($_POST['city'])) : '';
+
+        if (empty($business_name) || empty($email) || empty($password) || !is_email($email)) {
+            wp_safe_redirect(home_url('/registro-empresas/?register=missing'));
+            exit;
+        }
+
+        if (email_exists($email)) {
+            wp_safe_redirect(home_url('/registro-empresas/?register=exists'));
+            exit;
+        }
+
+        $username_base = sanitize_user(strstr($email, '@', true));
+        if (empty($username_base)) {
+            $username_base = sanitize_user($business_name);
+        }
+        if (empty($username_base)) {
+            $username_base = 'proveedor';
+        }
+
+        $username = $username_base;
+        $suffix = 1;
+        while (username_exists($username)) {
+            $username = $username_base . $suffix;
+            $suffix++;
+        }
+
+        $user_id = wp_create_user($username, $password, $email);
+        if (is_wp_error($user_id)) {
+            wp_safe_redirect(home_url('/registro-empresas/?register=error'));
+            exit;
+        }
+
+        $display_name = $business_name;
+        if (!empty($contact_name)) {
+            $display_name = $contact_name;
+        }
+
+        wp_update_user(array(
+            'ID' => $user_id,
+            'display_name' => $display_name,
+            'role' => $account_type,
+        ));
+
+        update_user_meta($user_id, 'wm_business_name', $business_name);
+        if (!empty($contact_name)) {
+            update_user_meta($user_id, 'wm_contact_name', $contact_name);
+            update_user_meta($user_id, 'first_name', $contact_name);
+        }
+        if (!empty($phone)) {
+            update_user_meta($user_id, 'wm_phone', $phone);
+        }
+        if (!empty($city)) {
+            update_user_meta($user_id, 'wm_city', $city);
+        }
+
+        $signon = wp_signon(array(
+            'user_login' => $username,
+            'user_password' => $password,
+            'remember' => true,
+        ), false);
+
+        if (is_wp_error($signon)) {
+            wp_safe_redirect(home_url('/login-empresas/?register=success'));
+            exit;
+        }
+
+        wp_safe_redirect($dashboard_url);
+        exit;
+    }
+
     private static function render_user_email_template($data) {
         $name = isset($data['name']) ? esc_html($data['name']) : '';
         $proveedor = isset($data['proveedor']) ? esc_html($data['proveedor']) : '';
@@ -554,5 +696,138 @@ class Wedding_Marketplace_Forms {
             </div>
         </body>
         </html>';
+    }
+
+    /**
+    * AJAX: Regenerar contraseña de proveedor (solo organizador dueño)
+    */
+    public static function ajax_regenerar_pass_proveedor() {
+            if (!current_user_can('organizador_feria')) {
+                wp_send_json_error(__('No tienes permisos.', 'wedding-marketplace'));
+            }
+            $proveedor_id = isset($_POST['proveedor_id']) ? (int) $_POST['proveedor_id'] : 0;
+            if (!$proveedor_id) {
+                wp_send_json_error(__('ID inválido.', 'wedding-marketplace'));
+            }
+            $organizador_id = get_current_user_id();
+            $asignado = (int) get_user_meta($proveedor_id, 'wm_organizador_id', true);
+            if ($asignado !== $organizador_id) {
+                wp_send_json_error(__('No autorizado.', 'wedding-marketplace'));
+            }
+            $new_pass = wp_generate_password(12, true, true);
+            wp_set_password($new_pass, $proveedor_id);
+            update_user_meta($proveedor_id, 'wm_proveedor_password', $new_pass);
+            wp_send_json_success();
+        }
+
+    /**
+     * AJAX: Enviar acceso al proveedor (solo organizador dueño)
+     */
+    public static function ajax_enviar_acceso_proveedor() {
+            if (!current_user_can('organizador_feria')) {
+                wp_send_json_error(__('No tienes permisos.', 'wedding-marketplace'));
+            }
+            $proveedor_id = isset($_POST['proveedor_id']) ? (int) $_POST['proveedor_id'] : 0;
+            if (!$proveedor_id) {
+                wp_send_json_error(__('ID inválido.', 'wedding-marketplace'));
+            }
+            $organizador_id = get_current_user_id();
+            $asignado = (int) get_user_meta($proveedor_id, 'wm_organizador_id', true);
+            if ($asignado !== $organizador_id) {
+                wp_send_json_error(__('No autorizado.', 'wedding-marketplace'));
+            }
+            $user = get_user_by('id', $proveedor_id);
+            if (!$user) {
+                wp_send_json_error(__('Usuario no encontrado.', 'wedding-marketplace'));
+            }
+            $to = $user->user_email;
+            $pass = get_user_meta($proveedor_id, 'wm_proveedor_password', true);
+            if (!$pass) {
+                wp_send_json_error(__('No hay contraseña generada.', 'wedding-marketplace'));
+            }
+            $subject = __('Tus datos de acceso', 'wedding-marketplace');
+            $message = __('Hola,', 'wedding-marketplace') . "\n\n";
+            $message .= __('Te han dado de alta como proveedor en', 'wedding-marketplace') . ' ' . get_bloginfo('name') . ".\n\n";
+            $message .= __('Usuario:', 'wedding-marketplace') . ' ' . $user->user_login . "\n";
+            $message .= __('Contraseña:', 'wedding-marketplace') . ' ' . $pass . "\n\n";
+            $message .= __('Accede aquí:', 'wedding-marketplace') . ' ' . home_url('/login-empresas/') . "\n\n";
+            $message .= __('Te recomendamos cambiar la contraseña tras el primer acceso.', 'wedding-marketplace');
+            $headers = array('Content-Type: text/plain; charset=UTF-8');
+            $sent = wp_mail($to, $subject, $message, $headers);
+            if ($sent) {
+                wp_send_json_success();
+            } else {
+                wp_send_json_error(__('No se pudo enviar el email.', 'wedding-marketplace'));
+            }
+        }
+
+    // Hooks AJAX
+    /**
+     * Handler AJAX para crear proveedor desde el dashboard del organizador de feria
+     */
+    public static function ajax_add_proveedor_by_organizador() {
+        if (!current_user_can('organizador_feria')) {
+            wp_send_json_error(__('No tienes permisos.', 'wedding-marketplace'));
+        }
+        if (!isset($_POST['wm_add_proveedor_nonce']) || !wp_verify_nonce($_POST['wm_add_proveedor_nonce'], 'wm_add_proveedor')) {
+            wp_send_json_error(__('Nonce inválido.', 'wedding-marketplace'));
+        }
+        $business_name = isset($_POST['business_name']) ? sanitize_text_field(wp_unslash($_POST['business_name'])) : '';
+        $contact_name = isset($_POST['contact_name']) ? sanitize_text_field(wp_unslash($_POST['contact_name'])) : '';
+        $email = isset($_POST['email']) ? sanitize_email(wp_unslash($_POST['email'])) : '';
+        $phone = isset($_POST['phone']) ? sanitize_text_field(wp_unslash($_POST['phone'])) : '';
+        $city = isset($_POST['city']) ? sanitize_text_field(wp_unslash($_POST['city'])) : '';
+        if (empty($business_name) || empty($email) || !is_email($email)) {
+            wp_send_json_error(__('Faltan datos obligatorios.', 'wedding-marketplace'));
+        }
+        if (email_exists($email)) {
+            wp_send_json_error(__('El email ya existe.', 'wedding-marketplace'));
+        }
+        // Username único basado en email
+        $username_base = sanitize_user(strstr($email, '@', true));
+        if (empty($username_base)) {
+            $username_base = 'proveedor';
+        }
+        $username = $username_base;
+        $suffix = 1;
+        while (username_exists($username)) {
+            $username = $username_base . $suffix;
+            $suffix++;
+        }
+        $password = wp_generate_password(12, true, true);
+        $user_id = wp_create_user($username, $password, $email);
+        if (is_wp_error($user_id)) {
+            wp_send_json_error(__('Error al crear usuario.', 'wedding-marketplace'));
+        }
+        $display_name = $business_name;
+        if (!empty($contact_name)) {
+            $display_name = $contact_name;
+        }
+        wp_update_user(array(
+            'ID' => $user_id,
+            'display_name' => $display_name,
+            'role' => 'proveedor',
+        ));
+        update_user_meta($user_id, 'wm_business_name', $business_name);
+        if (!empty($contact_name)) {
+            update_user_meta($user_id, 'wm_contact_name', $contact_name);
+            update_user_meta($user_id, 'first_name', $contact_name);
+        }
+        if (!empty($phone)) {
+            update_user_meta($user_id, 'wm_phone', $phone);
+        }
+        if (!empty($city)) {
+            update_user_meta($user_id, 'wm_city', $city);
+        }
+        // Relacionar proveedor con organizador
+        $organizador_id = get_current_user_id();
+        update_user_meta($user_id, 'wm_organizador_id', $organizador_id);
+        // Guardar la contraseña generada (temporal, solo visible para el organizador)
+        update_user_meta($user_id, 'wm_proveedor_password', $password);
+        // Crear post de proveedor
+        if (method_exists('Wedding_Marketplace_Security', 'maybe_create_proveedor_post')) {
+            Wedding_Marketplace_Security::maybe_create_proveedor_post($user_id);
+        }
+        wp_send_json_success();
     }
 }

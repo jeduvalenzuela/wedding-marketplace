@@ -13,8 +13,11 @@ class Wedding_Marketplace_Security {
         add_action('admin_init', array(__CLASS__, 'redirect_non_admin_users'));
         add_filter('login_redirect', array(__CLASS__, 'login_redirect'), 10, 3);
         add_action('user_register', array(__CLASS__, 'maybe_create_proveedor_post'));
+        add_action('user_register', array(__CLASS__, 'maybe_create_feria_post'));
         add_action('set_user_role', array(__CLASS__, 'maybe_create_proveedor_post_on_role_change'), 10, 3);
+        add_action('set_user_role', array(__CLASS__, 'maybe_create_feria_post_on_role_change'), 10, 3);
         add_action('init', array(__CLASS__, 'ensure_proveedor_post_for_user'), 5);
+        add_action('init', array(__CLASS__, 'ensure_feria_post_for_user'), 5);
         add_action('plugins_loaded', array(__CLASS__, 'bypass_scf_for_acf_forms'), 1);
         add_action('init', array(__CLASS__, 'bypass_scf_for_acf_forms'), 1);
         add_action('wp_ajax_acf/validate_save_post', array(__CLASS__, 'maybe_bypass_acf_ajax_validation'), 0);
@@ -157,8 +160,16 @@ class Wedding_Marketplace_Security {
             return true;
         }
 
+        if (false !== strpos($request_uri, '/admin-dash-feria')) {
+            return true;
+        }
+
         $referer = wp_get_referer();
         if ($referer && false !== strpos((string) $referer, '/admin-dash')) {
+            return true;
+        }
+
+        if ($referer && false !== strpos((string) $referer, '/admin-dash-feria')) {
             return true;
         }
 
@@ -171,6 +182,10 @@ class Wedding_Marketplace_Security {
             if (!empty($_POST['_acf_post_id'])) {
                 $post_id = (int) $_POST['_acf_post_id'];
                 if ($post_id && 'proveedor' === get_post_type($post_id) && current_user_can('edit_post', $post_id)) {
+                    return true;
+                }
+
+                if ($post_id && 'feria_boda' === get_post_type($post_id) && current_user_can('edit_post', $post_id)) {
                     return true;
                 }
             }
@@ -213,6 +228,11 @@ class Wedding_Marketplace_Security {
             exit;
         }
 
+        if (current_user_can('organizador_feria')) {
+            wp_safe_redirect(home_url('/admin-dash-feria/'));
+            exit;
+        }
+
         if (current_user_can('usuario_pareja') || current_user_can('subscriber')) {
             wp_safe_redirect(home_url('/mi-cuenta/'));
             exit;
@@ -226,6 +246,10 @@ class Wedding_Marketplace_Security {
 
         if (in_array('proveedor', (array) $user->roles, true)) {
             return home_url('/admin-dash/');
+        }
+
+        if (in_array('organizador_feria', (array) $user->roles, true)) {
+            return home_url('/admin-dash-feria/');
         }
 
         if (in_array('usuario_pareja', (array) $user->roles, true) || in_array('subscriber', (array) $user->roles, true)) {
@@ -249,17 +273,20 @@ class Wedding_Marketplace_Security {
             return;
         }
 
-        $display_name = $user->display_name ? $user->display_name : $user->user_login;
+
+        // Usar el business_name como título del post si existe
+        $business_name = get_user_meta($user_id, 'wm_business_name', true);
+        $post_title = $business_name ? $business_name : ($user->display_name ? $user->display_name : $user->user_login);
         $post_id = wp_insert_post(array(
             'post_type' => 'proveedor',
             'post_status' => 'draft',
-            'post_title' => $display_name,
+            'post_title' => $post_title,
             'post_content' => '',
             'post_author' => (int) $user_id,
         ));
 
         if ($post_id && !is_wp_error($post_id) && function_exists('update_field')) {
-            update_field('nombre_comercial', $display_name, $post_id);
+            update_field('nombre_comercial', $post_title, $post_id);
         }
 
         if ($post_id && !is_wp_error($post_id)) {
@@ -273,6 +300,42 @@ class Wedding_Marketplace_Security {
         }
 
         self::maybe_create_proveedor_post($user_id);
+    }
+
+    public static function maybe_create_feria_post($user_id) {
+        $user = get_user_by('id', (int) $user_id);
+        if (!$user || empty($user->roles)) {
+            return;
+        }
+
+        if (!in_array('organizador_feria', (array) $user->roles, true)) {
+            return;
+        }
+
+        if (Wedding_Marketplace_Helpers::get_feria_post_id_for_user($user_id)) {
+            return;
+        }
+
+        $display_name = $user->display_name ? $user->display_name : $user->user_login;
+        $post_id = wp_insert_post(array(
+            'post_type' => 'feria_boda',
+            'post_status' => 'draft',
+            'post_title' => $display_name,
+            'post_content' => '',
+            'post_author' => (int) $user_id,
+        ));
+
+        if ($post_id && !is_wp_error($post_id)) {
+            update_post_meta($post_id, 'wm_feria_user_id', (int) $user_id);
+        }
+    }
+
+    public static function maybe_create_feria_post_on_role_change($user_id, $role, $old_roles) {
+        if ('organizador_feria' !== $role) {
+            return;
+        }
+
+        self::maybe_create_feria_post($user_id);
     }
 
     public static function ensure_proveedor_post_for_user() {
@@ -309,12 +372,46 @@ class Wedding_Marketplace_Security {
         self::maybe_create_proveedor_post($user_id);
     }
 
+    public static function ensure_feria_post_for_user() {
+        if (defined('REST_REQUEST') && REST_REQUEST) {
+            return;
+        }
+
+        if (defined('DOING_AJAX') && DOING_AJAX) {
+            return;
+        }
+
+        if (defined('DOING_CRON') && DOING_CRON) {
+            return;
+        }
+
+        if (!is_user_logged_in() || !current_user_can('organizador_feria')) {
+            return;
+        }
+
+        $user_id = get_current_user_id();
+        $feria_id = Wedding_Marketplace_Helpers::get_feria_post_id_for_user($user_id);
+        if ($feria_id) {
+            $post = get_post($feria_id);
+            if ($post && (int) $post->post_author !== (int) $user_id) {
+                wp_update_post(array(
+                    'ID' => $feria_id,
+                    'post_author' => (int) $user_id,
+                ));
+            }
+            update_post_meta($feria_id, 'wm_feria_user_id', (int) $user_id);
+            return;
+        }
+
+        self::maybe_create_feria_post($user_id);
+    }
+
     public static function hide_admin_bar_for_proveedores($show) {
         if (!is_user_logged_in()) {
             return $show;
         }
 
-        if (current_user_can('proveedor') || current_user_can('usuario_pareja') || current_user_can('subscriber')) {
+        if (current_user_can('proveedor') || current_user_can('organizador_feria') || current_user_can('usuario_pareja') || current_user_can('subscriber')) {
             return false;
         }
 

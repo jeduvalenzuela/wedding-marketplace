@@ -65,4 +65,33 @@ class Wedding_Marketplace_Helpers {
 
         return 0;
     }
+
+    public static function get_feria_post_id_for_user($user_id) {
+        $posts = get_posts(array(
+            'post_type'      => 'feria_boda',
+            'posts_per_page' => 1,
+            'author'         => (int) $user_id,
+            'post_status'    => array('publish', 'draft', 'pending', 'private'),
+            'fields'         => 'ids',
+        ));
+
+        if (!empty($posts)) {
+            return (int) $posts[0];
+        }
+
+        $meta_posts = get_posts(array(
+            'post_type'      => 'feria_boda',
+            'posts_per_page' => 1,
+            'post_status'    => array('publish', 'draft', 'pending', 'private'),
+            'meta_key'       => 'wm_feria_user_id',
+            'meta_value'     => (int) $user_id,
+            'fields'         => 'ids',
+        ));
+
+        if (!empty($meta_posts)) {
+            return (int) $meta_posts[0];
+        }
+
+        return 0;
+    }
 }

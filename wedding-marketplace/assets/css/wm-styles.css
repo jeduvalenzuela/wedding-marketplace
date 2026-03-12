@@ -81,6 +81,7 @@
     border-radius: 12px;
     padding: 16px;
     background: #fafafa;
+    width: 100%;
 }
 
 .wm-dashboard-section h3 {
@@ -250,9 +251,14 @@
     border: 1px solid #eaeaea;
     border-radius: 12px;
     padding: 16px;
-    display: grid;
+    display: flex;
     gap: 10px;
     background: #ffffff;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-content: center;
+    justify-content: space-between;
+    align-items: center;
 }
 
 .wm-proveedor-card__image img {
@@ -811,6 +817,9 @@
 .wm-register-usuarios input[type="email"],
 .wm-register-usuarios input[type="date"],
 .wm-register-usuarios input[type="number"],
+.wm-register-empresas input[type="text"],
+.wm-register-empresas input[type="password"],
+.wm-register-empresas input[type="email"],
 .wm-recuperar-usuarios input[type="text"],
 .wm-recuperar-usuarios input[type="password"],
 .wm-recuperar-usuarios input[type="email"],
@@ -824,6 +833,7 @@
 .wm-login-empresas input::placeholder,
 .wm-login-usuarios input::placeholder,
 .wm-register-usuarios input::placeholder,
+.wm-register-empresas input::placeholder,
 .wm-recuperar-usuarios input::placeholder,
 .wm-recuperar-empresas input::placeholder {
     color: #7a7a7a;
@@ -835,6 +845,8 @@
 .wm-login-usuarios button[type="submit"],
 .wm-register-usuarios input[type="submit"],
 .wm-register-usuarios button[type="submit"],
+.wm-register-empresas input[type="submit"],
+.wm-register-empresas button[type="submit"],
 .wm-recuperar-usuarios input[type="submit"],
 .wm-recuperar-usuarios button[type="submit"],
 .wm-recuperar-empresas input[type="submit"],
@@ -851,6 +863,8 @@
 .wm-login-usuarios button[type="submit"]:hover,
 .wm-register-usuarios input[type="submit"]:hover,
 .wm-register-usuarios button[type="submit"]:hover,
+.wm-register-empresas input[type="submit"]:hover,
+.wm-register-empresas button[type="submit"]:hover,
 .wm-recuperar-usuarios input[type="submit"]:hover,
 .wm-recuperar-usuarios button[type="submit"]:hover,
 .wm-recuperar-empresas input[type="submit"]:hover,
@@ -862,6 +876,7 @@
 .wm-login-empresas a,
 .wm-login-usuarios a,
 .wm-register-usuarios a,
+.wm-register-empresas a,
 .wm-recuperar-usuarios a,
 .wm-recuperar-empresas a {
     color: #CE9661;
@@ -943,6 +958,19 @@
 }
 
 .wm-register-usuarios .wm-register__grid label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.wm-register-empresas .wm-register__grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+}
+
+.wm-register-empresas .wm-register__grid label {
     display: flex;
     flex-direction: column;
     gap: 6px;

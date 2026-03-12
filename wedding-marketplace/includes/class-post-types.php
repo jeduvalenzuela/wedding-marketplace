@@ -13,6 +13,10 @@ class Wedding_Marketplace_Post_Types {
         add_action('template_redirect', array(__CLASS__, 'track_proveedor_view'));
         add_action('wp_ajax_wm_track_view', array(__CLASS__, 'track_proveedor_view_ajax'));
         add_action('wp_ajax_nopriv_wm_track_view', array(__CLASS__, 'track_proveedor_view_ajax'));
+        add_action('wp_ajax_wm_track_feria_view', array(__CLASS__, 'track_feria_view_ajax'));
+        add_action('wp_ajax_nopriv_wm_track_feria_view', array(__CLASS__, 'track_feria_view_ajax'));
+        add_action('wp_ajax_wm_track_feria_click', array(__CLASS__, 'track_feria_click_ajax'));
+        add_action('wp_ajax_nopriv_wm_track_feria_click', array(__CLASS__, 'track_feria_click_ajax'));
     }
 
     public static function register() {
@@ -78,6 +82,23 @@ class Wedding_Marketplace_Post_Types {
             'not_found_in_trash' => __('No se encontraron ferias en la papelera', 'wedding-marketplace'),
         );
 
+        $feria_capabilities = array(
+            'edit_post'              => 'edit_feria_boda',
+            'read_post'              => 'read_feria_boda',
+            'delete_post'            => 'delete_feria_boda',
+            'edit_posts'             => 'edit_ferias_boda',
+            'edit_others_posts'      => 'edit_others_ferias_boda',
+            'publish_posts'          => 'publish_ferias_boda',
+            'read_private_posts'     => 'read_private_ferias_boda',
+            'delete_posts'           => 'delete_ferias_boda',
+            'delete_private_posts'   => 'delete_private_ferias_boda',
+            'delete_published_posts' => 'delete_published_ferias_boda',
+            'delete_others_posts'    => 'delete_others_ferias_boda',
+            'edit_private_posts'     => 'edit_private_ferias_boda',
+            'edit_published_posts'   => 'edit_published_ferias_boda',
+            'create_posts'           => 'create_ferias_boda',
+        );
+
         register_post_type('feria_boda', array(
             'labels'        => $feria_labels,
             'public'        => true,
@@ -86,6 +107,9 @@ class Wedding_Marketplace_Post_Types {
             'supports'      => array('title', 'editor', 'thumbnail', 'excerpt'),
             'show_in_rest'  => true,
             'menu_icon'     => 'dashicons-calendar-alt',
+            'capability_type' => array('feria_boda', 'ferias_boda'),
+            'map_meta_cap' => true,
+            'capabilities' => $feria_capabilities,
         ));
 
         register_taxonomy('categoria_proveedor', array('proveedor'), array(
@@ -286,5 +310,74 @@ class Wedding_Marketplace_Post_Types {
         }
 
         wp_send_json_success(array('counted' => true));
+    }
+
+    public static function track_feria_view_ajax() {
+        $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
+        if (!wp_verify_nonce($nonce, 'wm_track_feria')) {
+            wp_send_json_error(array('message' => 'invalid_nonce'), 403);
+        }
+
+        $post_id = isset($_POST['post_id']) ? (int) $_POST['post_id'] : 0;
+        if (!$post_id || 'feria_boda' !== get_post_type($post_id)) {
+            wp_send_json_error(array('message' => 'invalid_post'), 400);
+        }
+
+        $cookie_name = 'wm_feria_view_' . $post_id;
+        if (!empty($_COOKIE[$cookie_name])) {
+            wp_send_json_success(array('skipped' => true));
+        }
+
+        self::increment_feria_metric($post_id, 'wm_feria_views', 'wm_feria_views_daily');
+
+        if (!headers_sent()) {
+            setcookie($cookie_name, '1', time() + DAY_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN);
+        }
+
+        wp_send_json_success(array('counted' => true));
+    }
+
+    public static function track_feria_click_ajax() {
+        $nonce = isset($_POST['nonce']) ? sanitize_text_field(wp_unslash($_POST['nonce'])) : '';
+        if (!wp_verify_nonce($nonce, 'wm_track_feria')) {
+            wp_send_json_error(array('message' => 'invalid_nonce'), 403);
+        }
+
+        $post_id = isset($_POST['post_id']) ? (int) $_POST['post_id'] : 0;
+        if (!$post_id) {
+            $target_url = isset($_POST['target_url']) ? esc_url_raw(wp_unslash($_POST['target_url'])) : '';
+            if (!empty($target_url)) {
+                $post_id = (int) url_to_postid($target_url);
+            }
+        }
+
+        if (!$post_id || 'feria_boda' !== get_post_type($post_id)) {
+            wp_send_json_error(array('message' => 'invalid_post'), 400);
+        }
+
+        $click_type = isset($_POST['click_type']) ? sanitize_key(wp_unslash($_POST['click_type'])) : 'post';
+
+        if ('registro' === $click_type) {
+            self::increment_feria_metric($post_id, 'wm_feria_clicks_registro', 'wm_feria_clicks_registro_daily');
+        } else {
+            self::increment_feria_metric($post_id, 'wm_feria_clicks_post', 'wm_feria_clicks_post_daily');
+        }
+
+        wp_send_json_success(array('counted' => true));
+    }
+
+    private static function increment_feria_metric($post_id, $total_key, $daily_key) {
+        $total = (int) get_post_meta($post_id, $total_key, true);
+        $total++;
+        update_post_meta($post_id, $total_key, $total);
+
+        $date_key = wp_date('Y-m-d');
+        $daily = get_post_meta($post_id, $daily_key, true);
+        if (!is_array($daily)) {
+            $daily = array();
+        }
+
+        $daily[$date_key] = isset($daily[$date_key]) ? ((int) $daily[$date_key] + 1) : 1;
+        update_post_meta($post_id, $daily_key, $daily);
     }
 }

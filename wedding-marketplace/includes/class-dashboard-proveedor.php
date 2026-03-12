@@ -9,12 +9,15 @@ class Wedding_Marketplace_Dashboard_Proveedor {
     const PAGE_OPTION = 'wm_dashboard_proveedor_page_id';
     const LOGIN_SLUG = 'login-empresas';
     const LOGIN_OPTION = 'wm_login_empresas_page_id';
+    const REGISTER_SLUG = 'registro-empresas';
+    const REGISTER_OPTION = 'wm_registro_empresas_page_id';
     const RECOVER_SLUG = 'recuperar-empresas';
     const RECOVER_OPTION = 'wm_recuperar_empresas_page_id';
 
     public static function init() {
         add_shortcode('dashboard_proveedor', array(__CLASS__, 'render_shortcode'));
         add_shortcode('login_empresas', array(__CLASS__, 'render_login_shortcode'));
+        add_shortcode('registro_empresas', array(__CLASS__, 'render_register_shortcode'));
         add_shortcode('recuperar_empresas', array(__CLASS__, 'render_recover_shortcode'));
         add_action('wp', array(__CLASS__, 'maybe_load_acf_form_head'));
     }
@@ -44,6 +47,14 @@ class Wedding_Marketplace_Dashboard_Proveedor {
         }
 
         return false;
+    }
+
+    private static function get_empresa_dashboard_url_for_current_user() {
+        if (current_user_can('organizador_feria')) {
+            return home_url('/admin-dash-feria/');
+        }
+
+        return home_url('/admin-dash/');
     }
 
     public static function maybe_load_acf_form_head() {
@@ -85,6 +96,11 @@ class Wedding_Marketplace_Dashboard_Proveedor {
         $login_page_id = Wedding_Marketplace_Helpers::maybe_create_page(self::LOGIN_SLUG, __('Login Empresas', 'wedding-marketplace'), '[login_empresas]');
         if ($login_page_id) {
             Wedding_Marketplace_Helpers::set_plugin_option(self::LOGIN_OPTION, $login_page_id);
+        }
+
+        $register_page_id = Wedding_Marketplace_Helpers::maybe_create_page(self::REGISTER_SLUG, __('Registro Empresas', 'wedding-marketplace'), '[registro_empresas]');
+        if ($register_page_id) {
+            Wedding_Marketplace_Helpers::set_plugin_option(self::REGISTER_OPTION, $register_page_id);
         }
 
         $recover_page_id = Wedding_Marketplace_Helpers::maybe_create_page(self::RECOVER_SLUG, __('Recuperar contraseña', 'wedding-marketplace'), '[recuperar_empresas]');
@@ -134,8 +150,8 @@ class Wedding_Marketplace_Dashboard_Proveedor {
         }
 
         if (is_user_logged_in()) {
-            if (current_user_can('proveedor')) {
-                return '<p>' . esc_html__('Ya has iniciado sesión.', 'wedding-marketplace') . ' <a href="' . esc_url(home_url('/admin-dash/')) . '">' . esc_html__('Ir al panel', 'wedding-marketplace') . '</a></p>';
+            if (current_user_can('proveedor') || current_user_can('organizador_feria')) {
+                return '<p>' . esc_html__('Ya has iniciado sesión.', 'wedding-marketplace') . ' <a href="' . esc_url(self::get_empresa_dashboard_url_for_current_user()) . '">' . esc_html__('Ir al panel', 'wedding-marketplace') . '</a></p>';
             }
 
             return '<p>' . esc_html__('Tu usuario no tiene acceso como proveedor.', 'wedding-marketplace') . '</p>';
@@ -143,6 +159,36 @@ class Wedding_Marketplace_Dashboard_Proveedor {
 
         ob_start();
         $template = WM_PLUGIN_DIR . 'templates/login-empresas.php';
+        if (file_exists($template)) {
+            include $template;
+        } else {
+            echo '<p>' . esc_html__('Plantilla no encontrada.', 'wedding-marketplace') . '</p>';
+        }
+        return ob_get_clean();
+    }
+
+    public static function render_register_shortcode() {
+        if (self::is_editor_context()) {
+            ob_start();
+            $template = WM_PLUGIN_DIR . 'templates/registro-empresas.php';
+            if (file_exists($template)) {
+                include $template;
+            } else {
+                echo '<p>' . esc_html__('Plantilla no encontrada.', 'wedding-marketplace') . '</p>';
+            }
+            return ob_get_clean();
+        }
+
+        if (is_user_logged_in()) {
+            if (current_user_can('proveedor') || current_user_can('organizador_feria')) {
+                return '<p>' . esc_html__('Ya has iniciado sesión.', 'wedding-marketplace') . ' <a href="' . esc_url(self::get_empresa_dashboard_url_for_current_user()) . '">' . esc_html__('Ir al panel', 'wedding-marketplace') . '</a></p>';
+            }
+
+            return '<p>' . esc_html__('Tu usuario no tiene acceso como proveedor.', 'wedding-marketplace') . '</p>';
+        }
+
+        ob_start();
+        $template = WM_PLUGIN_DIR . 'templates/registro-empresas.php';
         if (file_exists($template)) {
             include $template;
         } else {
@@ -164,8 +210,8 @@ class Wedding_Marketplace_Dashboard_Proveedor {
         }
 
         if (is_user_logged_in()) {
-            if (current_user_can('proveedor')) {
-                return '<p>' . esc_html__('Ya has iniciado sesión.', 'wedding-marketplace') . ' <a href="' . esc_url(home_url('/admin-dash/')) . '">' . esc_html__('Ir al panel', 'wedding-marketplace') . '</a></p>';
+            if (current_user_can('proveedor') || current_user_can('organizador_feria')) {
+                return '<p>' . esc_html__('Ya has iniciado sesión.', 'wedding-marketplace') . ' <a href="' . esc_url(self::get_empresa_dashboard_url_for_current_user()) . '">' . esc_html__('Ir al panel', 'wedding-marketplace') . '</a></p>';
             }
 
             return '<p>' . esc_html__('Tu usuario no tiene acceso como proveedor.', 'wedding-marketplace') . '</p>';

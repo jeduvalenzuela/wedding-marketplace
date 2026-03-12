@@ -322,6 +322,15 @@ class Wedding_Marketplace_Fields {
             'show_in_rest' => 1,
             'fields' => array(
                 array(
+                    'key' => 'field_wm_imagen_portada',
+                    'label' => __('Imagen destacada', 'wedding-marketplace'),
+                    'name' => 'imagen_portada',
+                    'type' => 'image',
+                    'return_format' => 'id',
+                    'preview_size' => 'medium',
+                    'library' => 'all',
+                ),
+                array(
                     'key' => 'field_wm_galeria_fotos',
                     'label' => __('Galería de Fotos', 'wedding-marketplace'),
                     'name' => 'galeria_fotos',
